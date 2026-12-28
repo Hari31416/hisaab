@@ -21,7 +21,7 @@ Open `/setup` and enter the `ADMIN_KEY` from `.dev.vars` and your name.
 There are no passwords.
 
 - The admin signs in with `ADMIN_KEY`. The same key works again if the session is lost.
-- Under People, the admin creates an invite link for each friend. It works once and expires after 7 days.
+- Under People, the admin creates an invite link for each friend. It works once and expires after 6 hours.
 - A browser stays signed in for a year. For a second device, anyone can create a one-hour link for themselves.
 - Someone who loses access gets a new link from the admin, and keeps their history.
 

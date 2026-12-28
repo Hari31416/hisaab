@@ -58,6 +58,8 @@ describe("accounts", () => {
   it("rejects expired links and cancels older ones", async () => {
     const created = await call("POST", "/users", { cookie: admin.cookie, body: { name: "Ravi" } });
     const fresh = await call("POST", `/users/${idOf(created)}/link`, { cookie: admin.cookie });
+    const hoursLeft = (Date.parse((fresh.data as SignInLink).expiresAt) - Date.now()) / 3_600_000;
+    expect(hoursLeft).toBeCloseTo(6, 1);
     expect((await call("POST", "/join", { body: { token: (created.data as SignInLink).token } })).status).toBe(403);
     await env.DB.prepare("UPDATE login_links SET expires_at = '2020-01-01T00:00:00.000Z'").run();
     expect((await call("POST", "/join", { body: { token: (fresh.data as SignInLink).token } })).status).toBe(403);

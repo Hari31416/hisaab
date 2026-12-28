@@ -3,7 +3,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Me, SignInLink } from "../shared/api";
 import type { AppEnv } from "./app";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const SESSION_DAYS = 365;
 const COOKIE = "session";
 
@@ -75,5 +76,5 @@ export async function redeemLink(db: D1Database, token: string): Promise<string 
   return row && row.expires_at > new Date().toISOString() ? row.user_id : null;
 }
 
-export const INVITE_TTL = 7 * DAY;
-export const DEVICE_TTL = DAY / 24;
+export const INVITE_TTL = 6 * HOUR;
+export const DEVICE_TTL = HOUR;
