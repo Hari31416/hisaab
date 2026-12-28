@@ -2,6 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GroupDetail, HomeData, Me, SignInLink } from "../shared/api";
+import type { SpendingData } from "../shared/spending";
 import { app } from "../worker/app";
 import { backup, BACKUP_TABLES } from "../worker/backup";
 
@@ -133,6 +134,21 @@ describe("groups", () => {
     ]);
     expect(tries.map((t) => t.status)).toEqual([404, 404, 404, 404, 404, 404]);
     expect((await call("GET", "/home", { cookie })).data).toEqual({ groups: [], transfers: [], recent: [], names: {} });
+  });
+  it("lists spending by date, only for the viewer's groups", async () => {
+    const { ravi, meera, group, expense } = await trip();
+    await call("POST", `/groups/${group}/expenses`, { cookie: admin.cookie, body: { ...expense, spentOn: "2026-11-30" } });
+    await call("POST", `/groups/${group}/expenses`, { cookie: admin.cookie, body: { ...expense, description: "Lunch", spentOn: "2026-12-01" } });
+    await call("POST", `/groups/${group}/settlements`, { cookie: ravi.cookie, body: { from: ravi.id, to: admin.id, amount: 100, paidOn: "2026-12-31" } });
+    const get = async (query: string, cookie = ravi.cookie) => (await call("GET", `/spending${query}`, { cookie })).data as SpendingData;
+    expect((await get("")).entries).toHaveLength(3);
+    const december = await get("?from=2026-12-01&to=2026-12-31");
+    expect(december.entries).toMatchObject([
+      { description: null, from: ravi.id, to: admin.id, shares: [] },
+      { description: "Lunch", to: null, shares: expect.arrayContaining([{ userId: ravi.id, amount: 5000 }]) },
+    ]);
+    expect(await get("", meera.cookie)).toEqual({ groups: [], names: {}, entries: [] });
+    expect((await call("GET", "/spending?from=nope", { cookie: ravi.cookie })).status).toBe(400);
   });
   it("lets a member rename a group and change its icon", async () => {
     const { ravi, group, detail } = await trip();

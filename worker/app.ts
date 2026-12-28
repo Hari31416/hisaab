@@ -7,6 +7,7 @@ import { CATEGORIES, GROUP_ICONS } from "../shared/categories";
 import type { Category, GroupIcon } from "../shared/categories";
 import { MAX_AMOUNT, simplifyDebts, splitAmount, SplitError } from "../shared/money";
 import type { SplitType } from "../shared/money";
+import type { LedgerEntry, SpendingData } from "../shared/spending";
 import {
   createLink, currentUser, DEVICE_TTL, endSession, INVITE_TTL, redeemLink, sha256, startSession,
 } from "./auth";
@@ -242,6 +243,41 @@ app.get("/home", async (c) => {
   }
   home.recent = (recent!.results as (RecentEntry & { at: string })[]).map(({ at: _, ...entry }) => entry);
   return c.json(home);
+});
+
+/** Every entry in the viewer's groups between two dates. The page searches, totals and exports from this. */
+app.get("/spending", async (c) => {
+  const range = z.object({ from: date.default("0000-01-01"), to: date.default("9999-12-31") })
+    .safeParse({ from: c.req.query("from"), to: c.req.query("to") });
+  if (!range.success) throw fail(400, "Use dates like 2026-12-31");
+  const db = c.env.DB;
+  const query = (sql: string) => db.prepare(sql).bind(c.var.me.id, range.data.from, range.data.to);
+  const [groups, people, expenses, shares, payments] = await db.batch([
+    db.prepare(`SELECT id, name FROM groups WHERE id ${MY_GROUPS} ORDER BY name`).bind(c.var.me.id),
+    db.prepare(`SELECT DISTINCT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id ${MY_GROUPS}`)
+      .bind(c.var.me.id),
+    query(`SELECT id, group_id AS groupId, description, category, amount, spent_on AS "on", paid_by AS "from", NULL AS "to", created_at AS at
+           FROM expenses WHERE group_id ${MY_GROUPS} AND spent_on BETWEEN ?2 AND ?3`),
+    query(`SELECT s.expense_id AS id, s.user_id AS userId, s.amount FROM expenses e JOIN expense_shares s ON s.expense_id = e.id
+           WHERE e.group_id ${MY_GROUPS} AND e.spent_on BETWEEN ?2 AND ?3`),
+    query(`SELECT id, group_id AS groupId, NULL AS description, NULL AS category, amount, paid_on AS "on", from_user AS "from", to_user AS "to", created_at AS at
+           FROM settlements WHERE group_id ${MY_GROUPS} AND paid_on BETWEEN ?2 AND ?3`),
+  ]);
+  const byExpense = new Map<string, LedgerEntry["shares"]>();
+  for (const { id: expenseId, ...share } of shares!.results as { id: string; userId: string; amount: number }[]) {
+    const list = byExpense.get(expenseId);
+    if (list) list.push(share);
+    else byExpense.set(expenseId, [share]);
+  }
+  type Row = Omit<LedgerEntry, "shares"> & { at: string };
+  const rows = [...(expenses!.results as Row[]), ...(payments!.results as Row[])]
+    .sort((a, b) => (a.on === b.on ? (a.at < b.at ? 1 : -1) : a.on < b.on ? 1 : -1));
+  const spending: SpendingData = {
+    groups: groups!.results as SpendingData["groups"],
+    names: Object.fromEntries((people!.results as { id: string; name: string }[]).map((p) => [p.id, p.name])),
+    entries: rows.map(({ at: _, ...entry }) => ({ ...entry, shares: byExpense.get(entry.id) ?? [] })),
+  };
+  return c.json(spending);
 });
 
 app.post("/groups", async (c) => {
