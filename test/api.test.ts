@@ -155,6 +155,26 @@ describe("groups", () => {
     expect((await call("PUT", `/groups/${group}`, { cookie: ravi.cookie, body: { name: "Flat", icon: "home" } })).status).toBe(200);
     expect(await detail()).toMatchObject({ name: "Flat", icon: "home" });
   });
+  it("returns nothing from the one-trip reads without a valid session", async () => {
+    const { ravi, group, expense } = await trip();
+    await call("POST", `/groups/${group}/expenses`, { cookie: admin.cookie, body: expense });
+    for (const path of ["/home", "/spending", `/groups/${group}`])
+      for (const cookie of [undefined, "session=made-up"])
+        expect(await call("GET", path, { cookie })).toMatchObject({ status: 401, data: { error: "Sign in first" } });
+    await env.DB.prepare("UPDATE sessions SET expires_at = '2020-01-01T00:00:00.000Z' WHERE user_id = ?").bind(ravi.id).run();
+    for (const path of ["/home", "/spending", `/groups/${group}`]) {
+      expect((await call("GET", path, { cookie: ravi.cookie })).status).toBe(401);
+      expect((await call("GET", path, { cookie: admin.cookie })).status).toBe(200);
+    }
+  });
+  it("reads home, spending and a group in a single trip, and reports it", async () => {
+    const { group } = await trip();
+    for (const path of ["/home", "/spending", `/groups/${group}`]) {
+      const res = await app.fetch(new Request(`${ORIGIN}/api${path}`, { headers: { cookie: admin.cookie } }), env);
+      expect(res.headers.get("server-timing")!.match(/-trip;/g)).toHaveLength(1);
+      expect(res.headers.get("server-timing")).toMatch(/db-trip;dur=\d+, db-sql;dur=[\d.]+, total;dur=\d+/);
+    }
+  });
   it("rejects bad expenses", async () => {
     const { meera, group, expense } = await trip();
     const post = async (change: object) =>

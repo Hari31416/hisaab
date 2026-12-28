@@ -46,15 +46,23 @@ export async function endSession(c: Context<AppEnv>): Promise<void> {
   deleteCookie(c, COOKIE, { path: "/", secure: isHttps(c) });
 }
 
-export async function currentUser(c: Context<AppEnv>): Promise<Me | null> {
+/** The signed-in user's id, or NULL. Bind the values from sessionParams as ?1 and ?2. */
+export const SESSION_USER = "(SELECT user_id FROM sessions WHERE token_hash = ?1 AND expires_at > ?2)";
+
+/** Null when there is no cookie, which saves a trip to the database. */
+export async function sessionParams(c: Context<AppEnv>): Promise<[tokenHash: string, now: string] | null> {
   const token = getCookie(c, COOKIE);
-  if (!token) return null;
-  const row = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
-  ).bind(await sha256(token), new Date().toISOString())
-    .first<{ id: string; name: string; is_admin: number }>();
-  return row && { id: row.id, name: row.name, isAdmin: row.is_admin === 1 };
+  return token ? [await sha256(token), new Date().toISOString()] : null;
+}
+
+/** Runs first in a batch, so checking the session does not cost its own trip. */
+export function userStatement(db: D1Database, params: [string, string]): D1PreparedStatement {
+  return db.prepare(`SELECT id, name, is_admin FROM users WHERE id = ${SESSION_USER}`).bind(...params);
+}
+
+export function toUser(result: D1Result | undefined): Me | null {
+  const row = result?.results[0] as { id: string; name: string; is_admin: number } | undefined;
+  return row ? { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } : null;
 }
 
 /** Creates a single-use link and cancels any earlier unused one for the same person. */

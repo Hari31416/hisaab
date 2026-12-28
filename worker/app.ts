@@ -9,10 +9,12 @@ import { MAX_AMOUNT, simplifyDebts, splitAmount, SplitError } from "../shared/mo
 import type { SplitType } from "../shared/money";
 import type { LedgerEntry, SpendingData } from "../shared/spending";
 import {
-  createLink, currentUser, DEVICE_TTL, endSession, INVITE_TTL, redeemLink, sha256, startSession,
+  createLink, DEVICE_TTL, endSession, INVITE_TTL, redeemLink, SESSION_USER, sessionParams, sha256, startSession,
+  toUser, userStatement,
 } from "./auth";
+import { startTiming, timedBatch } from "./timing";
 
-export type AppEnv = { Bindings: Env; Variables: { me: Me } };
+export type AppEnv = { Bindings: Env; Variables: { me: Me; timings: string[] } };
 const HISTORY_LIMIT = 300;
 
 const name = z.string().trim().min(1, "Enter a name").max(40, "Keep names under 40 characters");
@@ -93,7 +95,7 @@ const ledger = (groupFilter: string): string => `
     WHERE e.group_id ${groupFilter}
   UNION ALL SELECT group_id, from_user, amount FROM settlements WHERE group_id ${groupFilter}
   UNION ALL SELECT group_id, to_user, -amount FROM settlements WHERE group_id ${groupFilter}`;
-const MY_GROUPS = "IN (SELECT group_id FROM group_members WHERE user_id = ?1)";
+const MY_GROUPS = `IN (SELECT group_id FROM group_members WHERE user_id = ${SESSION_USER})`;
 const RECENT_LIMIT = 8;
 
 export const app = new Hono<AppEnv>().basePath("/api");
@@ -107,6 +109,12 @@ app.onError((e, c) => {
   return c.json({ error: "Something went wrong. Try again." }, 500);
 });
 app.notFound((c) => c.json({ error: "Not found" }, 404));
+
+app.use(async (c, next) => {
+  const finish = startTiming(c);
+  await next();
+  finish();
+});
 
 /** Browsers set these headers themselves, so another site cannot fake them. */
 function isSameOrigin(c: Context<AppEnv>): boolean {
@@ -153,11 +161,31 @@ app.post("/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-// Every route below needs a session.
-app.use(async (c, next) => {
-  const me = await currentUser(c);
+/**
+ * Checks the session and reads data in one trip to the database. The statements run before the
+ * session is known to be valid, so they must only read, and nothing is returned unless it is.
+ */
+async function readSignedIn(
+  c: Context<AppEnv>, statements: (params: [string, string]) => D1PreparedStatement[],
+): Promise<D1Result[]> {
+  const params = await sessionParams(c);
+  if (!params) throw fail(401, "Sign in first");
+  const [user, ...results] = await timedBatch(c, "db", [userStatement(c.env.DB, params), ...statements(params)]);
+  const me = toUser(user);
   if (!me) throw fail(401, "Sign in first");
   c.set("me", me);
+  return results;
+}
+
+// Every route below needs a session. These three check it themselves, through readSignedIn.
+const CHECKS_OWN_SESSION = /^\/api\/(?:home|spending|groups\/[^/]+)$/;
+app.use(async (c, next) => {
+  if (!(c.req.method === "GET" && CHECKS_OWN_SESSION.test(c.req.path))) {
+    const params = await sessionParams(c);
+    const me = params && toUser((await timedBatch(c, "session", [userStatement(c.env.DB, params)]))[0]);
+    if (!me) throw fail(401, "Sign in first");
+    c.set("me", me);
+  }
   await next();
 });
 
@@ -209,27 +237,27 @@ app.delete("/users/:id/access", async (c) => {
 });
 
 app.get("/home", async (c) => {
-  const me = c.var.me.id;
   const db = c.env.DB;
-  const [groups, members, recent] = await db.batch([
-    db.prepare(`SELECT id, name, icon FROM groups WHERE id ${MY_GROUPS} ORDER BY created_at DESC`).bind(me),
+  const [groups, members, recent] = await readSignedIn(c, (params) => [
+    db.prepare(`SELECT id, name, icon FROM groups WHERE id ${MY_GROUPS} ORDER BY created_at DESC`).bind(...params),
     db.prepare(
       `SELECT m.group_id AS groupId, u.id, u.name, COALESCE(l.net, 0) AS net
        FROM group_members m JOIN users u ON u.id = m.user_id
        LEFT JOIN (SELECT group_id, user_id, SUM(amount) AS net FROM (${ledger(MY_GROUPS)}) GROUP BY group_id, user_id) l
          ON l.group_id = m.group_id AND l.user_id = m.user_id
-       WHERE m.group_id ${MY_GROUPS} ORDER BY u.name`).bind(me),
+       WHERE m.group_id ${MY_GROUPS} ORDER BY u.name`).bind(...params),
     db.prepare(
       `SELECT e.id, e.group_id AS groupId, e.description, e.category, e.amount, e.spent_on AS "on", e.paid_by AS "from", NULL AS "to",
-         (CASE WHEN e.paid_by = ?1 THEN e.amount ELSE 0 END) - COALESCE(s.amount, 0) AS mine, e.created_at AS at
-       FROM expenses e LEFT JOIN expense_shares s ON s.expense_id = e.id AND s.user_id = ?1
+         (CASE WHEN e.paid_by = ${SESSION_USER} THEN e.amount ELSE 0 END) - COALESCE(s.amount, 0) AS mine, e.created_at AS at
+       FROM expenses e LEFT JOIN expense_shares s ON s.expense_id = e.id AND s.user_id = ${SESSION_USER}
        WHERE e.group_id ${MY_GROUPS}
        UNION ALL
        SELECT id, group_id, NULL, NULL, amount, paid_on, from_user, to_user,
-         CASE ?1 WHEN from_user THEN amount WHEN to_user THEN -amount ELSE 0 END, created_at
+         CASE ${SESSION_USER} WHEN from_user THEN amount WHEN to_user THEN -amount ELSE 0 END, created_at
        FROM settlements WHERE group_id ${MY_GROUPS}
-       ORDER BY at DESC LIMIT ${RECENT_LIMIT}`).bind(me),
+       ORDER BY at DESC LIMIT ${RECENT_LIMIT}`).bind(...params),
   ]);
+  const me = c.var.me.id;
   const people = members!.results as { groupId: string; id: string; name: string; net: number }[];
   const home: HomeData = { groups: [], transfers: [], names: {}, recent: [] };
   for (const p of people) home.names[p.id] = p.name;
@@ -251,18 +279,20 @@ app.get("/spending", async (c) => {
     .safeParse({ from: c.req.query("from"), to: c.req.query("to") });
   if (!range.success) throw fail(400, "Use dates like 2026-12-31");
   const db = c.env.DB;
-  const query = (sql: string) => db.prepare(sql).bind(c.var.me.id, range.data.from, range.data.to);
-  const [groups, people, expenses, shares, payments] = await db.batch([
-    db.prepare(`SELECT id, name FROM groups WHERE id ${MY_GROUPS} ORDER BY name`).bind(c.var.me.id),
-    db.prepare(`SELECT DISTINCT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id ${MY_GROUPS}`)
-      .bind(c.var.me.id),
-    query(`SELECT id, group_id AS groupId, description, category, amount, spent_on AS "on", paid_by AS "from", NULL AS "to", created_at AS at
-           FROM expenses WHERE group_id ${MY_GROUPS} AND spent_on BETWEEN ?2 AND ?3`),
-    query(`SELECT s.expense_id AS id, s.user_id AS userId, s.amount FROM expenses e JOIN expense_shares s ON s.expense_id = e.id
-           WHERE e.group_id ${MY_GROUPS} AND e.spent_on BETWEEN ?2 AND ?3`),
-    query(`SELECT id, group_id AS groupId, NULL AS description, NULL AS category, amount, paid_on AS "on", from_user AS "from", to_user AS "to", created_at AS at
-           FROM settlements WHERE group_id ${MY_GROUPS} AND paid_on BETWEEN ?2 AND ?3`),
-  ]);
+  const [groups, people, expenses, shares, payments] = await readSignedIn(c, (params) => {
+    const query = (sql: string) => db.prepare(sql).bind(...params, range.data.from, range.data.to);
+    return [
+      db.prepare(`SELECT id, name FROM groups WHERE id ${MY_GROUPS} ORDER BY name`).bind(...params),
+      db.prepare(`SELECT DISTINCT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id ${MY_GROUPS}`)
+        .bind(...params),
+      query(`SELECT id, group_id AS groupId, description, category, amount, spent_on AS "on", paid_by AS "from", NULL AS "to", created_at AS at
+             FROM expenses WHERE group_id ${MY_GROUPS} AND spent_on BETWEEN ?3 AND ?4`),
+      query(`SELECT s.expense_id AS id, s.user_id AS userId, s.amount FROM expenses e JOIN expense_shares s ON s.expense_id = e.id
+             WHERE e.group_id ${MY_GROUPS} AND e.spent_on BETWEEN ?3 AND ?4`),
+      query(`SELECT id, group_id AS groupId, NULL AS description, NULL AS category, amount, paid_on AS "on", from_user AS "from", to_user AS "to", created_at AS at
+             FROM settlements WHERE group_id ${MY_GROUPS} AND paid_on BETWEEN ?3 AND ?4`),
+    ];
+  });
   const byExpense = new Map<string, LedgerEntry["shares"]>();
   for (const { id: expenseId, ...share } of shares!.results as { id: string; userId: string; amount: number }[]) {
     const list = byExpense.get(expenseId);
@@ -296,7 +326,6 @@ app.post("/groups", async (c) => {
 
 app.get("/groups/:id", async (c) => {
   const groupId = c.req.param("id");
-  await requireMember(c, groupId);
   const db = c.env.DB;
   const recent = `SELECT * FROM expenses WHERE group_id = ?1 ORDER BY spent_on DESC, created_at DESC LIMIT ${HISTORY_LIMIT + 1}`;
   type ShareRow = { expense_id: string; user_id: string; amount: number; input: number };
@@ -307,7 +336,7 @@ app.get("/groups/:id", async (c) => {
   type SettlementRow = {
     id: string; from_user: string; to_user: string; amount: number; paid_on: string; created_at: string;
   };
-  const [group, members, expenses, shares, settlements, spending] = await db.batch([
+  const [group, members, expenses, shares, settlements, spending] = await readSignedIn(c, () => [
     db.prepare("SELECT name, icon FROM groups WHERE id = ?1").bind(groupId),
     db.prepare(
       `SELECT u.id, u.name, COALESCE(SUM(l.amount), 0) AS net
@@ -322,6 +351,10 @@ app.get("/groups/:id", async (c) => {
       .bind(groupId),
   ]);
 
+  const people = members!.results as GroupDetail["members"];
+  // Same 404 as requireMember. The rows were read, but an outsider never gets them.
+  if (!people.some((p) => p.id === c.var.me.id)) throw fail(404, "Group not found");
+
   const byExpense = new Map<string, Expense["shares"]>();
   for (const s of shares!.results as ShareRow[]) {
     const list = byExpense.get(s.expense_id) ?? [];
@@ -330,7 +363,6 @@ app.get("/groups/:id", async (c) => {
   }
   const expenseRows = expenses!.results as ExpenseRow[];
   const settlementRows = settlements!.results as SettlementRow[];
-  const people = members!.results as GroupDetail["members"];
   const detail: GroupDetail = {
     id: groupId,
     ...(group!.results[0] as { name: string; icon: GroupIcon }),
