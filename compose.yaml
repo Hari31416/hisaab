@@ -1,0 +1,28 @@
+name: hisaab
+
+services:
+  app:
+    build: .
+    image: hisaab
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      ADMIN_KEY: ${ADMIN_KEY:?Set ADMIN_KEY in .env}
+      BACKUP_DAYS: ${BACKUP_DAYS:-90}
+    ports: ["127.0.0.1:${PORT:-8787}:8787"]
+    volumes: ["data:/data"]
+
+  # Only started with COMPOSE_PROFILES=caddy.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [caddy]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${PUBLIC_URL} --to app:8787
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["caddy:/data"]
+    depends_on:
+      app: { condition: service_healthy }
+
+volumes:
+  data:
+  caddy:

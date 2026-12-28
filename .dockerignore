@@ -1,0 +1,11 @@
+*
+!migrations
+!server
+!shared
+!web
+!worker
+!index.html
+!package.json
+!pnpm-lock.yaml
+!vite.config.ts
+!vite.server.config.ts
