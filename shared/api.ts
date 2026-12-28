@@ -56,4 +56,6 @@ export type GroupDetail = {
   /** True when older entries were left out. Balances always count everything. */
   truncated: boolean;
 };
+/** The name the admin typed, to confirm on a first join. Null when the person has joined before. */
+export type JoinInfo = { name: string | null };
 export type SignInLink = { token: string; expiresAt: string };

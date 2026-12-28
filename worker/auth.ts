@@ -77,11 +77,30 @@ export async function createLink(db: D1Database, userId: string, ttlMs: number):
   return { token, expiresAt };
 }
 
-/** Deleting is what makes the link single-use: only one request can get the row back. */
-export async function redeemLink(db: D1Database, token: string): Promise<string | null> {
-  const row = await db.prepare("DELETE FROM login_links WHERE token_hash = ? RETURNING user_id, expires_at")
-    .bind(await sha256(token)).first<{ user_id: string; expires_at: string }>();
-  return row && row.expires_at > new Date().toISOString() ? row.user_id : null;
+/** Whose link this is, without using it up. */
+export async function readLink(db: D1Database, token: string): Promise<{ name: string; joined: boolean } | null> {
+  const row = await db.prepare(
+    `SELECT name, joined_at FROM users
+     WHERE id = (SELECT user_id FROM login_links WHERE token_hash = ? AND expires_at > ?)`,
+  ).bind(await sha256(token), new Date().toISOString()).first<{ name: string; joined_at: string | null }>();
+  return row && { name: row.name, joined: row.joined_at !== null };
+}
+
+/**
+ * Deleting is what makes the link single-use: only one request can get the row back.
+ * The name is saved only on a first join. If it is taken, the batch fails and the link still works.
+ */
+export async function redeemLink(db: D1Database, token: string, name?: string): Promise<string | null> {
+  const hash = await sha256(token);
+  const now = new Date().toISOString();
+  const redeem = db.prepare("DELETE FROM login_links WHERE token_hash = ? RETURNING user_id, expires_at").bind(hash);
+  const rename = name === undefined ? [] : [db.prepare(
+    `UPDATE users SET name = ? WHERE joined_at IS NULL
+       AND id = (SELECT user_id FROM login_links WHERE token_hash = ? AND expires_at > ?)`,
+  ).bind(name, hash, now)];
+  const results = await db.batch([...rename, redeem]);
+  const row = results.at(-1)!.results[0] as { user_id: string; expires_at: string } | undefined;
+  return row && row.expires_at > now ? row.user_id : null;
 }
 
 export const INVITE_TTL = 6 * HOUR;

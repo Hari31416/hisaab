@@ -2,14 +2,14 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import type { Expense, GroupDetail, HomeData, Me, Person, RecentEntry, Settlement } from "../shared/api";
+import type { Expense, GroupDetail, HomeData, JoinInfo, Me, Person, RecentEntry, Settlement } from "../shared/api";
 import { CATEGORIES, GROUP_ICONS } from "../shared/categories";
 import type { Category, GroupIcon } from "../shared/categories";
 import { MAX_AMOUNT, simplifyDebts, splitAmount, SplitError } from "../shared/money";
 import type { SplitType } from "../shared/money";
 import type { LedgerEntry, SpendingData } from "../shared/spending";
 import {
-  createLink, DEVICE_TTL, endSession, INVITE_TTL, redeemLink, SESSION_USER, sessionParams, sha256, startSession,
+  createLink, DEVICE_TTL, endSession, INVITE_TTL, readLink, redeemLink, SESSION_USER, sessionParams, sha256, startSession,
   toUser, userStatement,
 } from "./auth";
 import { startTiming, timedBatch } from "./timing";
@@ -67,6 +67,16 @@ function requireAdmin(c: Context<AppEnv>): void {
 
 const isUniqueError = (e: unknown): boolean =>
   e instanceof Error && e.message.includes("UNIQUE constraint failed");
+
+/** Runs a write that sets someone's name, and explains the error when another person has it. */
+async function withName<T>(newName: string | undefined, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (e) {
+    if (isUniqueError(e)) throw fail(409, `There is already someone called ${newName}`);
+    throw e;
+  }
+}
 
 function sharesFor(input: z.infer<typeof expenseBody>, members: Set<string>) {
   if (![input.paidBy, ...input.split.map((s) => s.userId)].every((u) => members.has(u)))
@@ -148,10 +158,21 @@ app.post("/setup", async (c) => {
   return c.json({ ok: true });
 });
 
+const token = z.string().max(200);
+const badLink = () => fail(403, "This link has expired or was already used. Ask the admin for a new one.");
+
+/** A POST so that the token stays out of URLs and logs. It does not use up the link. */
+app.post("/join/check", async (c) => {
+  const input = await body(c, z.object({ token }));
+  const link = await readLink(c.env.DB, input.token);
+  if (!link) throw badLink();
+  return c.json({ name: link.joined ? null : link.name } satisfies JoinInfo);
+});
+
 app.post("/join", async (c) => {
-  const { token } = await body(c, z.object({ token: z.string().max(200) }));
-  const userId = await redeemLink(c.env.DB, token);
-  if (!userId) throw fail(403, "This link has expired or was already used. Ask the admin for a new one.");
+  const input = await body(c, z.object({ token, name: name.optional() }));
+  const userId = await withName(input.name, () => redeemLink(c.env.DB, input.token, input.name));
+  if (!userId) throw badLink();
   await startSession(c, userId);
   return c.json({ ok: true });
 });
@@ -189,7 +210,19 @@ app.use(async (c, next) => {
   await next();
 });
 
+async function rename(c: Context<AppEnv>, userId: string): Promise<void> {
+  const input = await body(c, z.object({ name }));
+  const row = await withName(input.name, () =>
+    c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? RETURNING id").bind(input.name, userId).first());
+  if (!row) throw fail(404, "Person not found");
+}
+
 app.get("/me", (c) => c.json(c.var.me));
+
+app.put("/me", async (c) => {
+  await rename(c, c.var.me.id);
+  return c.json({ ok: true });
+});
 
 app.post("/me/link", async (c) => c.json(await createLink(c.env.DB, c.var.me.id, DEVICE_TTL)));
 
@@ -206,14 +239,16 @@ app.post("/users", async (c) => {
   requireAdmin(c);
   const input = await body(c, z.object({ name }));
   const userId = crypto.randomUUID();
-  try {
-    await c.env.DB.prepare("INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)")
-      .bind(userId, input.name, new Date().toISOString()).run();
-  } catch (e) {
-    if (isUniqueError(e)) throw fail(409, `There is already someone called ${input.name}`);
-    throw e;
-  }
+  await withName(input.name, () =>
+    c.env.DB.prepare("INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)")
+      .bind(userId, input.name, new Date().toISOString()).run());
   return c.json({ id: userId, ...(await createLink(c.env.DB, userId, INVITE_TTL)) }, 201);
+});
+
+app.put("/users/:id", async (c) => {
+  requireAdmin(c);
+  await rename(c, c.req.param("id"));
+  return c.json({ ok: true });
 });
 
 app.post("/users/:id/link", async (c) => {

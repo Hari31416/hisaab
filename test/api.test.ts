@@ -63,6 +63,9 @@ describe("accounts", () => {
     expect(hoursLeft).toBeCloseTo(6, 1);
     expect((await call("POST", "/join", { body: { token: (created.data as SignInLink).token } })).status).toBe(403);
     await env.DB.prepare("UPDATE login_links SET expires_at = '2020-01-01T00:00:00.000Z'").run();
+    expect((await call("POST", "/join/check", { body: { token: (fresh.data as SignInLink).token } })).status).toBe(403);
+    expect((await call("POST", "/join", { body: { token: (fresh.data as SignInLink).token, name: "Changed" } })).status).toBe(403);
+    expect((await call("GET", "/users", { cookie: admin.cookie })).data).toMatchObject([{ name: "Asha" }, { name: "Ravi" }]);
     expect((await call("POST", "/join", { body: { token: (fresh.data as SignInLink).token } })).status).toBe(403);
   });
   it("only lets the admin invite, and revoking signs the person out", async () => {
@@ -73,11 +76,47 @@ describe("accounts", () => {
     await call("DELETE", `/users/${ravi.id}/access`, { cookie: admin.cookie });
     expect((await call("GET", "/me", { cookie: ravi.cookie })).status).toBe(401);
   });
-  it("lets a person add a second device", async () => {
+  it("lets a person add a second device, without asking for or changing the name", async () => {
     const ravi = await invite(admin.cookie, "Ravi");
-    const link = await call("POST", "/me/link", { cookie: ravi.cookie });
-    const second = await call("POST", "/join", { body: { token: (link.data as SignInLink).token } });
-    expect((await call("GET", "/me", { cookie: second.cookie })).data).toMatchObject({ id: ravi.id });
+    const { token } = (await call("POST", "/me/link", { cookie: ravi.cookie })).data as SignInLink;
+    expect((await call("POST", "/join/check", { body: { token } })).data).toEqual({ name: null });
+    const second = await call("POST", "/join", { body: { token, name: "Other" } });
+    expect((await call("GET", "/me", { cookie: second.cookie })).data).toMatchObject({ id: ravi.id, name: "Ravi" });
+  });
+  it("lets people rename themselves, and the admin rename anyone", async () => {
+    const ravi = await invite(admin.cookie, "Ravi");
+    const nameOf = async (cookie: string) => ((await call("GET", "/me", { cookie })).data as Me).name;
+    const rename = async (path: string, cookie: string | undefined, name: string) => {
+      const res = await call("PUT", path, { cookie, body: { name } });
+      return [res.status, (res.data as { error?: string }).error];
+    };
+    expect((await rename("/me", ravi.cookie, "  Ravi K "))[0]).toBe(200);
+    expect(await nameOf(ravi.cookie)).toBe("Ravi K");
+    // A change of case only is not a clash with yourself.
+    expect((await rename("/me", ravi.cookie, "RAVI k"))[0]).toBe(200);
+    expect(await rename("/me", ravi.cookie, "asha")).toEqual([409, "There is already someone called asha"]);
+    expect((await rename("/me", ravi.cookie, " "))[0]).toBe(400);
+    expect((await rename("/me", undefined, "X"))[0]).toBe(401);
+    expect((await rename(`/users/${admin.id}`, ravi.cookie, "X"))[0]).toBe(403);
+    expect((await rename(`/users/${ravi.id}`, admin.cookie, "Ravindra"))[0]).toBe(200);
+    expect(await nameOf(ravi.cookie)).toBe("Ravindra");
+    expect(await nameOf(admin.cookie)).toBe("Asha");
+    expect((await rename(`/users/${ravi.id}`, admin.cookie, "Asha"))[0]).toBe(409);
+    expect((await rename("/users/nobody", admin.cookie, "X"))[0]).toBe(404);
+  });
+  it("lets an invited person choose their name, and keeps the link when it is refused", async () => {
+    const created = await call("POST", "/users", { cookie: admin.cookie, body: { name: "ravi 2" } });
+    const { token } = created.data as SignInLink;
+    const join = (name: string) => call("POST", "/join", { body: { token, name } });
+    expect((await call("POST", "/join/check", { body: { token } })).data).toEqual({ name: "ravi 2" });
+    const taken = await join("asha");
+    expect([taken.status, taken.cookie, taken.data]).toEqual([409, "", { error: "There is already someone called asha" }]);
+    expect((await join(" ")).status).toBe(400);
+    expect((await call("POST", "/join/check", { body: { token } })).status).toBe(200);
+    const joined = await join("Ravi");
+    expect((await call("GET", "/me", { cookie: joined.cookie })).data).toMatchObject({ id: idOf(created), name: "Ravi" });
+    expect((await call("POST", "/join/check", { body: { token } })).status).toBe(403);
+    expect((await join("Mallory")).status).toBe(403);
   });
 });
 
