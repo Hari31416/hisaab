@@ -2,6 +2,7 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { encode } from "uqr";
 import { formatPaise } from "@shared/money";
 import type { SignInLink } from "@shared/api";
 import { navigate } from "@/lib/client";
@@ -120,6 +121,18 @@ export function LoadState({ error, retry }: { error?: Error; retry: () => void }
   );
 }
 
+/** Drawn in the browser, so the link is never sent to a QR service. */
+function QrCode({ text }: { text: string }) {
+  // Scanners need a blank border of 4 squares.
+  const { data, size } = encode(text, { ecc: "M", border: 4 });
+  const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ""))).join("");
+  return (
+    <svg role="img" aria-label="QR code for the sign-in link" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="mx-auto w-56 shrink-0 bg-white sm:mx-0 sm:w-48">
+      <path d={path} fill="#000" />
+    </svg>
+  );
+}
+
 export function LinkPanel({ link, note }: { link: SignInLink; note: string }) {
   const [copied, setCopied] = useState(false);
   // The token sits after #, so browsers never send it in a request line or to server logs.
@@ -129,15 +142,18 @@ export function LinkPanel({ link, note }: { link: SignInLink; note: string }) {
     setCopied(true);
   }
   return (
-    <div className="space-y-2 border-l-4 border-cloth bg-white p-4">
-      <p>{note}</p>
-      <div className="flex gap-2">
-        <input className="field" readOnly value={url} aria-label="Sign-in link" onFocus={(e) => e.target.select()} />
-        <Button className="h-11" onClick={() => void copy().catch(() => setCopied(false))}>{copied ? <><Check />Copied</> : <><Copy />Copy</>}</Button>
+    <div className="flex flex-col gap-3 border-l-4 border-cloth bg-white p-4 sm:flex-row sm:items-center">
+      <QrCode text={url} />
+      <div className="min-w-0 grow space-y-2">
+        <p>{note}</p>
+        <div className="flex gap-2">
+          <input className="field" readOnly value={url} aria-label="Sign-in link" onFocus={(e) => e.target.select()} />
+          <Button className="h-11" onClick={() => void copy().catch(() => setCopied(false))}>{copied ? <><Check />Copied</> : <><Copy />Copy</>}</Button>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Works once. Expires {new Date(link.expiresAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.
+        </p>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Works once. Expires {new Date(link.expiresAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.
-      </p>
     </div>
   );
 }

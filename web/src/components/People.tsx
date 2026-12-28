@@ -19,13 +19,13 @@ export function People({ me, onSignedOut }: { me: Me; onSignedOut: () => Promise
     const name = String(new FormData(form).get("name")).trim();
     void submit(async () => {
       const link = await api<SignInLink>("POST", "/users", { name });
-      setShown({ link, note: `Send this to ${name}.` });
+      setShown({ link, note: `Send this to ${name}, or let them scan the code.` });
       form.reset();
       await people.reload();
     });
   }
   const newLink = (p: Person) =>
-    submit(async () => setShown({ link: await api("POST", `/users/${p.id}/link`), note: `Send this to ${p.name}.` }));
+    submit(async () => setShown({ link: await api("POST", `/users/${p.id}/link`), note: `Send this to ${p.name}, or let them scan the code.` }));
   const revoke = (p: Person) =>
     submit(async () => {
       if (!confirm(`Sign ${p.name} out everywhere? Their expenses stay. You can send a new link later.`)) return;
@@ -82,7 +82,7 @@ export function People({ me, onSignedOut }: { me: Me; onSignedOut: () => Promise
                 await onSignedOut();
               })}><LogOut />Sign out</Button>
             </div>
-            {device && <LinkPanel key={device.token} link={device} note="Open this on your other device. Do not share it: it signs in as you." />}
+            {device && <LinkPanel key={device.token} link={device} note="Scan this with your other device, or open the link there. Do not share it: it signs in as you." />}
           </div>
         </Section>
       </Page>
