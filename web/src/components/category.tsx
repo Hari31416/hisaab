@@ -1,6 +1,7 @@
 import {
   BedDouble, Car, HandCoins, HeartPulse, House, ReceiptText, ShoppingBag, ShoppingBasket, Ticket, Utensils, Zap,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { Category } from "@shared/categories";
 import { formatPaise } from "@shared/money";
 import { shortDate } from "@/components/common";
@@ -30,21 +31,24 @@ export function EntryMargin({ category, on }: { category: Category | null; on: s
   );
 }
 
-export function Spending({ spending }: { spending: { category: Category; amount: number }[] }) {
-  const total = spending.reduce((sum, s) => sum + s.amount, 0);
+export type Bar = { key: string; label: string; amount: number; Icon?: LucideIcon; detail?: string };
+
+export function BarList({ bars }: { bars: Bar[] }) {
+  const max = Math.max(1, ...bars.map((b) => b.amount));
   return (
     <ul className="border-t">
-      {spending.map(({ category, amount }) => {
-        const { label, Icon } = CATEGORY_INFO[category];
-        return (
-          <li key={category} className="grid min-h-12 grid-cols-[1.5rem_5.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b">
-            <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
-            <span>{label}</span>
-            <span aria-hidden="true"><span className="block h-2 rounded-r-sm bg-foreground/70" style={{ width: `${Math.max(1, (amount / total) * 100)}%` }} /></span>
-            <span className="font-semibold">{formatPaise(amount)}</span>
-          </li>
-        );
-      })}
+      {bars.map(({ key, label, amount, Icon, detail }) => (
+        <li key={key} className="flex min-h-14 items-center gap-3 border-b py-2">
+          {Icon && <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />}
+          <span className="min-w-0 grow">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate">{label}{detail && <span className="text-sm text-muted-foreground"> {detail}</span>}</span>
+              <span className="font-semibold">{formatPaise(amount)}</span>
+            </span>
+            <span aria-hidden="true" className="mt-1 block h-2 rounded-r-sm bg-foreground" style={{ width: `${(amount / max) * 100}%`, minWidth: amount ? 2 : 0 }} />
+          </span>
+        </li>
+      ))}
     </ul>
   );
 }

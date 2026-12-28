@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { ArrowLeft, Check, HandCoins, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, ChartColumn, Check, HandCoins, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import type { Expense, GroupDetail, Me, Person, Settlement } from "@shared/api";
 import { formatPaise } from "@shared/money";
+import { filterEntries } from "@shared/spending";
 import type { Transfer } from "@shared/money";
 import { api, useApi, useSubmit } from "@/lib/client";
 import { Cover, FormError, Link, LoadState, Net, Page, Section, shortDate } from "@/components/common";
-import { EntryMargin, Spending } from "@/components/category";
+import { BarList, CATEGORY_INFO, EntryMargin } from "@/components/category";
 import { ExpenseForm } from "@/components/ExpenseForm";
 import { GroupBadge, GroupForm } from "@/components/GroupForm";
+import { SearchField } from "@/components/search";
 import { SettleForm } from "@/components/SettleForm";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +25,7 @@ const TITLES = { expense: "Add expense", settle: "Record a payment", payment: "P
 export function Group({ id, me }: { id: string; me: Me }) {
   const { data: group, error, reload } = useApi<GroupDetail>(`/groups/${id}`);
   const [open, setOpen] = useState<Open>();
+  const [search, setSearch] = useState("");
   const nav = <Link href="/" className="flex items-center gap-2"><ArrowLeft className="size-4" />Groups</Link>;
   if (!group) return <><Cover title="Hisaab" nav={nav} /><Page><LoadState error={error} retry={reload} /></Page></>;
 
@@ -31,6 +34,14 @@ export function Group({ id, me }: { id: string; me: Me }) {
     ...group.expenses.map((e) => ({ on: e.spentOn, at: e.createdAt, expense: e, payment: undefined })),
     ...group.settlements.map((s) => ({ on: s.paidOn, at: s.createdAt, expense: undefined, payment: s })),
   ].sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at));
+  const matches = new Set(filterEntries({
+    groups: [], names: Object.fromEntries(group.members.map((m) => [m.id, m.name])),
+    entries: [
+      ...group.expenses.map((e) => ({ ...e, groupId: id, on: e.spentOn, from: e.paidBy, to: null })),
+      ...group.settlements.map((s) => ({ ...s, groupId: id, on: s.paidOn, description: null, category: null, shares: [] })),
+    ],
+  }, { search }).map((e) => e.id));
+  const visible = entries.filter((e) => matches.has((e.expense ?? e.payment).id));
   async function done(): Promise<void> {
     setOpen(undefined);
     await reload();
@@ -71,12 +82,19 @@ export function Group({ id, me }: { id: string; me: Me }) {
           </Section>
         )}
 
-        {group.spending.length > 0 && <Section title="Spending"><Spending spending={group.spending} /></Section>}
+        {group.spending.length > 0 && (
+          <Section title="Spending" action={<Button asChild variant="secondary"><Link href={`/spending?group=${group.id}&count=whole`}><ChartColumn />Charts</Link></Button>}>
+            <BarList bars={group.spending.map((s) => ({ key: s.category, amount: s.amount, ...CATEGORY_INFO[s.category] }))} />
+          </Section>
+        )}
 
         <Section title="Entries">
           {entries.length === 0 ? <p className="border-t pt-4 text-muted-foreground">Nothing written down yet. Add the first expense.</p> : (
+            <>
+            <div className="pb-4"><SearchField value={search} onChange={setSearch} placeholder="Search this group" /></div>
+            {visible.length === 0 && <p className="text-muted-foreground">Nothing matches "{search.trim()}".</p>}
             <div className="ledger border-t">
-              {entries.map(({ on, expense, payment }) => {
+              {visible.map(({ on, expense, payment }) => {
                 if (payment)
                   return (
                     <button key={payment.id} className="ledger-row" onClick={() => setOpen({ kind: "payment", payment })}>
@@ -101,8 +119,13 @@ export function Group({ id, me }: { id: string; me: Me }) {
                 );
               })}
             </div>
+            </>
           )}
-          {group.truncated && <p className="pt-3 text-sm text-muted-foreground">Older entries are not listed. Balances include them.</p>}
+          {group.truncated && (
+            <p className="pt-3 text-sm text-muted-foreground">
+              Older entries are not listed or searched here. <Link href={`/spending?${new URLSearchParams({ group: id, count: "whole", q: search.trim() })}`} className="underline">See them all in Spending</Link>. Balances include them.
+            </p>
+          )}
         </Section>
       </Page>
 

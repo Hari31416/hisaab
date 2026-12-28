@@ -2,6 +2,8 @@
 
 A small Splitwise-style app for friends. INR only.
 
+Split by amount, percent or shares, settle up in the fewest payments, search and chart spending, and export it as CSV.
+
 One Cloudflare Worker serves the Hono API and the React app. D1 holds the data. A nightly job copies it to R2.
 
 ## Run locally

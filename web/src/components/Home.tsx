@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Plus, UserPlus, Users } from "lucide-react";
+import { ChartColumn, Plus, UserPlus, Users } from "lucide-react";
 import type { GroupDetail, HomeData, Me, Person } from "@shared/api";
 import { formatPaise } from "@shared/money";
 import { navigate, useApi } from "@/lib/client";
@@ -8,6 +8,7 @@ import { Link, LoadState, Net, Section, Spread } from "@/components/common";
 import { EntryMargin } from "@/components/category";
 import { ExpenseForm } from "@/components/ExpenseForm";
 import { GroupBadge, GroupForm } from "@/components/GroupForm";
+import { SearchField, SearchResults } from "@/components/search";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -23,7 +24,10 @@ export function Home({ me }: { me: Me }) {
       <>
         <div className="flex items-center justify-between gap-4">
           <p className="font-display text-3xl">Hisaab</p>
-          <Link href="/people" className="flex items-center gap-2 py-2.5 underline-offset-4 hover:underline"><Users className="size-5" />People</Link>
+          <nav className="flex gap-4 [&_a]:flex [&_a]:items-center [&_a]:gap-1.5 [&_a]:py-2.5 [&_a]:underline-offset-4 [&_a:hover]:underline">
+            {started && <Link href="/spending"><ChartColumn className="size-5" />Spending</Link>}
+            <Link href="/people"><Users className="size-5" />People</Link>
+          </nav>
         </div>
         <div className="space-y-7">
           <h1>
@@ -63,8 +67,12 @@ export function Home({ me }: { me: Me }) {
 function Overview({ me, home, onNewGroup }: { me: Me; home: HomeData; onNewGroup: () => void }) {
   const groupName = (id: string) => home.groups.find((g) => g.id === id)?.name;
   const nameOf = (id: string) => (id === me.id ? "You" : home.names[id] ?? "Someone");
+  const [search, setSearch] = useState("");
+  const field = home.recent.length > 0 && <SearchField value={search} onChange={setSearch} placeholder="Search all your entries" />;
+  if (search.trim()) return <>{field}<SearchResults me={me} search={search} /></>;
   return (
     <>
+      {field}
       {home.transfers.length > 0 && (
         <Section title="Yours to settle">
           <div className="border-t">

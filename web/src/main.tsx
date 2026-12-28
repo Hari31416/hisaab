@@ -11,6 +11,7 @@ import { Group } from "@/components/Group";
 import { Home } from "@/components/Home";
 import { Landing } from "@/components/Landing";
 import { People } from "@/components/People";
+import { SpendingPage } from "@/components/SpendingPage";
 import { Join, Setup } from "@/components/SignIn";
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
   if (!me) return <><Cover title="Hisaab" /><Page><LoadState error={error} retry={reload} /></Page></>;
   if (path === "/") return <Home me={me} />;
   if (path === "/people") return <People me={me} onSignedOut={reload} />;
+  if (path === "/spending") return <SpendingPage me={me} />;
   const group = /^\/g\/([\w-]+)$/.exec(path);
   if (group) return <Group key={group[1]} id={group[1]!} me={me} />;
   return <><Cover title="Page not found" /><Page><Link href="/" className="underline">Back to your groups</Link></Page></>;
