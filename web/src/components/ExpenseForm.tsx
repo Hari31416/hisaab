@@ -13,13 +13,16 @@ import { FormError, IconPicker } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-type Props = { group: GroupDetail; me: Me; expense?: Expense; onDone: () => Promise<void> };
+type Props = { group: GroupDetail; me: Me; expense?: Expense; loading?: boolean; onDone: () => Promise<void> };
 const SPLITS: { type: SplitType; label: string; Icon: LucideIcon }[] = [
   { type: "equal", label: "Equally", Icon: Equal }, { type: "exact", label: "Amounts", Icon: IndianRupee }, { type: "percent", label: "Percent", Icon: Percent },
   { type: "shares", label: "Shares", Icon: ChartPie },
 ];
 
-export function ExpenseForm({ group, me, expense, onDone }: Props) {
+const oneShareEach = (group: GroupDetail) => ({ shares: Object.fromEntries(group.members.map((m) => [m.id, "1"])) });
+
+/** Set `loading` while another group is on its way, so nothing is saved to the wrong one. */
+export function ExpenseForm({ group, me, expense, loading = false, onDone }: Props) {
   const [description, setDescription] = useState(expense?.description ?? "");
   // Follows the description until someone picks one by hand.
   const [picked, setPicked] = useState<Category | undefined>(expense?.category);
@@ -31,11 +34,20 @@ export function ExpenseForm({ group, me, expense, onDone }: Props) {
   const [included, setIncluded] = useState(() => new Set(expense?.shares.map((s) => s.userId) ?? group.members.map((m) => m.id)));
   // Kept per split type, so switching back and forth does not turn 60% into 60 shares.
   const [allValues, setAllValues] = useState<Partial<Record<SplitType, Record<string, string>>>>(() => ({
-    shares: Object.fromEntries(group.members.map((m) => [m.id, "1"])),
+    ...oneShareEach(group),
     ...(expense && { [expense.splitType]: Object.fromEntries(expense.shares.map((s) => [s.userId, toDecimal(s.input)])) }),
   }));
   const values = allValues[splitType] ?? {};
   const { busy, error, submit } = useSubmit();
+
+  // A different group has different people. Reset only what depends on them and keep the rest as typed.
+  const [groupId, setGroupId] = useState(group.id);
+  if (group.id !== groupId) {
+    setGroupId(group.id);
+    setPaidBy(me.id);
+    setIncluded(new Set(group.members.map((m) => m.id)));
+    setAllValues(oneShareEach(group));
+  }
 
   const amount = parseDecimal(amountText);
   const split = splitType === "equal"
@@ -125,7 +137,7 @@ export function ExpenseForm({ group, me, expense, onDone }: Props) {
       </fieldset>
       <FormError>{error}</FormError>
       <div className="sticky -bottom-6 -mx-6 -mb-6 flex gap-2 border-t bg-background px-6 py-3">
-        <Button size="lg" className="grow" disabled={busy}>{expense ? "Save changes" : <><Plus />Add expense</>}</Button>
+        <Button size="lg" className="grow" disabled={busy || loading}>{expense ? "Save changes" : <><Plus />Add expense</>}</Button>
         {expense && (
           <Button type="button" size="lg" variant="danger" disabled={busy} onClick={() => void submit(async () => {
             if (!confirm(`Delete "${expense.description}"? Balances will change for everyone in it.`)) return;

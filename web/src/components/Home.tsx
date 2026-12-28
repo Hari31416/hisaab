@@ -165,7 +165,10 @@ function FirstSteps({ me, onNewGroup }: { me: Me; onNewGroup: () => void }) {
 
 function QuickExpense({ me, home, onDone }: { me: Me; home: HomeData; onDone: () => Promise<void> }) {
   const [groupId, setGroupId] = useState(home.recent[0]?.groupId ?? home.groups[0]!.id);
-  const group = useApi<GroupDetail>(`/groups/${groupId}`);
+  const { data, error, reload } = useApi<GroupDetail>(`/groups/${groupId}`);
+  // Keep showing the previous group until the new one arrives, so the form does not collapse and jump.
+  const [group, setGroup] = useState(data);
+  if (data && data !== group) setGroup(data);
   return (
     <div className="space-y-5">
       {home.groups.length > 1 && (
@@ -176,7 +179,8 @@ function QuickExpense({ me, home, onDone }: { me: Me; home: HomeData; onDone: ()
           </select>
         </div>
       )}
-      {group.data ? <ExpenseForm key={groupId} group={group.data} me={me} onDone={onDone} /> : <LoadState error={group.error} retry={group.reload} />}
+      {(!group || error) && <LoadState error={error} retry={reload} />}
+      {group && <ExpenseForm group={group} me={me} loading={group.id !== groupId} onDone={onDone} />}
     </div>
   );
 }
