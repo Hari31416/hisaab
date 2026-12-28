@@ -184,7 +184,8 @@ Delete `hisaab.sql` and `hisaab.db` afterwards. If the domain stays the same, ev
 ## How sign-in works
 
 - The admin signs in at `/setup` with the admin key. The same key works again on a new device.
-- Under People, the admin creates an invite link for each friend. It works once and expires after 6 hours.
+- Under People, the admin creates an invite link for each friend. It works once and expires after 6 hours. The friend confirms or changes their name when they join.
+- Anyone can change their own name under People, and the admin can change anyone's.
 - A browser stays signed in for a year. To add a second device, anyone can create a one-hour link for themselves.
 - If someone loses access, the admin gives them a new link. Their history stays.
 

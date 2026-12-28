@@ -1,6 +1,8 @@
 import type { FormEvent } from "react";
+import { useEffect, useState } from "react";
+import type { JoinInfo } from "@shared/api";
 import { api, navigate, useSubmit } from "@/lib/client";
-import { Cover, FormError, Page } from "@/components/common";
+import { Cover, FormError, LoadState, Page } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
@@ -39,25 +41,43 @@ export function Setup({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 }
 
 export function Join({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+  const [info, setInfo] = useState<JoinInfo>();
+  const check = useSubmit();
   const { busy, error, submit } = useSubmit();
+  const token = location.hash.slice(1);
+  const load = () => check.submit(async () => setInfo(await api("POST", "/join/check", { token })));
+  useEffect(() => void load(), []);
+
   // Redeemed on a click, not on load, so chat apps that preview links cannot use it up.
-  const join = () =>
-    submit(async () => {
-      await api("POST", "/join", { token: location.hash.slice(1) });
+  function join(e: FormEvent<HTMLFormElement>): void {
+    e.preventDefault();
+    const name = new FormData(e.currentTarget).get("name");
+    void submit(async () => {
+      await api("POST", "/join", { token, name: name === null ? undefined : String(name).trim() });
       await onSignedIn();
       navigate("/");
     });
+  }
   return (
     <>
-      <Cover title="You're invited" />
+      <Cover title={info && info.name === null ? "Welcome back" : "You're invited"} />
       <Page>
-        <div className="space-y-5">
-          <p className="max-w-md text-lg">
-            This link signs you in on this browser and works once. Open it in the browser you normally use.
-          </p>
-          <FormError>{error}</FormError>
-          <Button size="lg" disabled={busy} onClick={() => void join()}>Sign in</Button>
-        </div>
+        {!info ? <LoadState error={check.error ? new Error(check.error) : undefined} retry={() => void load()} /> : (
+          <form onSubmit={join} className="max-w-md space-y-5">
+            {info.name !== null && (
+              <div className="space-y-2">
+                <Label htmlFor="join-name">What should we call you?</Label>
+                <input id="join-name" name="name" className="field" defaultValue={info.name} required maxLength={40} autoComplete="name" />
+                <p className="text-sm text-muted-foreground">Your friends see this name. You can change it later.</p>
+              </div>
+            )}
+            <p className="text-lg">
+              This link signs you in on this browser and works once. Open it in the browser you normally use.
+            </p>
+            <FormError>{error}</FormError>
+            <Button size="lg" disabled={busy}>Sign in</Button>
+          </form>
+        )}
       </Page>
     </>
   );

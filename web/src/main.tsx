@@ -30,7 +30,7 @@ function App() {
   if (signedOut) return <Landing />;
   if (!me) return <><Cover title="Hisaab" /><Page><LoadState error={error} retry={reload} /></Page></>;
   if (path === "/") return <Home me={me} />;
-  if (path === "/people") return <People me={me} onSignedOut={userChanged} />;
+  if (path === "/people") return <People me={me} onRenamed={reload} onSignedOut={userChanged} />;
   if (path === "/spending") return <SpendingPage me={me} />;
   const group = GROUP_PATH.exec(path);
   if (group) return <Group key={group[1]} id={group[1]!} me={me} />;

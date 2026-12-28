@@ -1,17 +1,54 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { ArrowLeft, Link2, LogOut, Smartphone, UserPlus, UserX } from "lucide-react";
+import { ArrowLeft, Link2, LogOut, Pencil, Smartphone, UserPlus, UserX } from "lucide-react";
 import type { Me, Person, SignInLink } from "@shared/api";
 import { api, useApi, useSubmit } from "@/lib/client";
 import { Cover, FormError, Link, LinkPanel, LoadState, Page, Section } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-export function People({ me, onSignedOut }: { me: Me; onSignedOut: () => Promise<void> }) {
+function RenameForm({ path, name, onSaved, onCancel }: {
+  path: string; name: string; onSaved: () => Promise<void>; onCancel: () => void;
+}) {
+  const { busy, error, submit } = useSubmit();
+  function save(e: FormEvent<HTMLFormElement>): void {
+    e.preventDefault();
+    const next = String(new FormData(e.currentTarget).get("name")).trim();
+    void submit(async () => {
+      await api("PUT", path, { name: next });
+      await onSaved();
+    });
+  }
+  return (
+    <form onSubmit={save} className="w-full space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <input name="name" className="field min-w-40 flex-1" aria-label="New name" defaultValue={name} required maxLength={40}
+          autoComplete="off" autoFocus onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} />
+        <span className="flex gap-2">
+          <Button disabled={busy}>Save</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        </span>
+      </div>
+      <FormError>{error}</FormError>
+    </form>
+  );
+}
+
+export function People({ me, onRenamed, onSignedOut }: {
+  me: Me; onRenamed: () => Promise<void>; onSignedOut: () => Promise<void>;
+}) {
   const people = useApi<Person[]>("/users");
   const [shown, setShown] = useState<{ link: SignInLink; note: string }>();
   const [device, setDevice] = useState<SignInLink>();
+  /** Whose name is being changed: "me", or a person's id in the list. */
+  const [renaming, setRenaming] = useState<string>();
   const { busy, error, submit } = useSubmit();
+
+  async function renamed(): Promise<void> {
+    await Promise.all([people.reload(), onRenamed()]);
+    setRenaming(undefined);
+  }
+  const stopRenaming = () => setRenaming(undefined);
 
   function invite(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault();
@@ -54,14 +91,19 @@ export function People({ me, onSignedOut }: { me: Me; onSignedOut: () => Promise
         <Section title="Everyone">
           {!people.data ? <LoadState error={people.error} retry={people.reload} /> : (
             <ul className="border-t">
-              {people.data.map((p) => (
-                <li key={p.id} className="flex min-h-14 items-center justify-between gap-x-3 border-b py-2">
+              {people.data.map((p) => renaming === p.id ? (
+                <li key={p.id} className="border-b py-2">
+                  <RenameForm path={`/users/${p.id}`} name={p.name} onSaved={renamed} onCancel={stopRenaming} />
+                </li>
+              ) : (
+                <li key={p.id} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b py-2">
                   <span className="min-w-0 leading-snug break-words">
                     <span className="text-lg font-semibold">{p.name}</span>
                     {!p.joined && <span className="block text-sm text-muted-foreground">not signed in yet</span>}
                   </span>
                   {me.isAdmin && p.id !== me.id && (
                     <span className="flex shrink-0 gap-2">
+                      <Button variant="secondary" disabled={busy} aria-label={`Rename ${p.name}`} title="Rename" onClick={() => setRenaming(p.id)}><Pencil /></Button>
                       <Button variant="secondary" disabled={busy} onClick={() => void newLink(p)}><Link2 />New link</Button>
                       {p.joined && <Button variant="danger" disabled={busy} onClick={() => void revoke(p)}><UserX />Remove</Button>}
                     </span>
@@ -73,7 +115,13 @@ export function People({ me, onSignedOut }: { me: Me; onSignedOut: () => Promise
         </Section>
         <Section title="Your devices">
           <div className="space-y-4 border-t pt-4">
-            <p>You are signed in as {me.name}. To use another phone or computer, open a one-time link there.</p>
+            {renaming === "me" ? <RenameForm path="/me" name={me.name} onSaved={renamed} onCancel={stopRenaming} /> : (
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 break-words">You are signed in as {me.name}.</p>
+                <Button variant="secondary" onClick={() => setRenaming("me")}><Pencil />Change name</Button>
+              </div>
+            )}
+            <p>To use another phone or computer, open a one-time link there.</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => void submit(async () => setDevice(await api("POST", "/me/link")))}><Smartphone />Add a device</Button>
               <Button variant="secondary" disabled={busy} onClick={() => void submit(async () => {
