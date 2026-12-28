@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --cloth: #9b1c1f;
+  --page: #f8f9f5;
+  --ink: #1c2540;
+  --faded: #5d6478;
+  --rule: #d5dce3;
+  --margin-rule: #d98a88;
+  --credit: #1c6a4a;
+}
+
+@theme inline {
+  --font-sans: "Mukta", sans-serif;
+  --font-display: "Rozha One", serif;
+  --color-cloth: var(--cloth);
+  --color-credit: var(--credit);
+  --color-background: var(--page);
+  --color-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--page);
+  --color-secondary: #d9e0ec;
+  --color-secondary-hover: #c8d2e3;
+  --color-secondary-foreground: var(--ink);
+  --color-danger: #f5dcda;
+  --color-danger-hover: #eec8c5;
+  --color-destructive: var(--cloth);
+  --color-muted-foreground: var(--faded);
+  --color-accent: #e9edee;
+  --color-accent-foreground: var(--ink);
+  --color-border: var(--rule);
+  --color-input: #8d95a6;
+  --color-ring: var(--ink);
+}
+
+@layer base {
+  * { border-color: var(--rule); }
+  body { background: var(--page); color: var(--ink); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+  button { cursor: pointer; }
+}
+
+/* The cover: red cloth weave with a line of white stitching. */
+.cloth {
+  background-color: var(--cloth);
+  background-image:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.09) 0 1px, transparent 1px 3px);
+  color: #fff;
+}
+.stitch {
+  height: 2px;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.85) 0 12px, transparent 12px 19px);
+}
+
+/* A ruled row: the date sits in the margin, left of the double red line. */
+.ledger { position: relative; }
+.ledger::before {
+  content: ""; position: absolute; inset-block: 0; left: 3.5rem; width: 4px;
+  border-inline: 1px solid var(--margin-rule);
+}
+.ledger-row {
+  display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center;
+  column-gap: 1.25rem; min-height: 4rem; padding-block: 0.5rem; width: 100%;
+  border-bottom: 1px solid var(--rule); text-align: left;
+}
+.ledger-row > :first-child { font-size: 0.875rem; line-height: 1.15; color: var(--faded); }
+a.ledger-row:hover, button.ledger-row:hover { background: rgb(28 37 64 / 0.04); }
+a.ledger-row:focus-visible, button.ledger-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+.field {
+  height: 2.75rem; width: 100%; min-width: 0; border: 1px solid var(--color-input); border-radius: 6px;
+  background: #fff; padding-inline: 0.75rem; font-size: 1rem;
+}
+select.field {
+  appearance: none; padding-right: 2.25rem; text-overflow: ellipsis;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c2540' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0.6rem center / 1.25rem;
+}
+/* A radio button drawn as an icon over its label. */
+.tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+  min-height: 3.5rem; border-radius: 6px; background: var(--color-secondary); font-size: 0.7rem; line-height: 1.2; cursor: pointer;
+}
+@media (min-width: 40rem) { .tile { font-size: 0.8125rem; } }
+.tile:hover { background: var(--color-secondary-hover); }
+.tile:has(:checked) { background: var(--ink); color: var(--page); }
+.tile:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Signed-out page: the ledger lies open, cover on the left and a page on the right. */
+.stitch-down {
+  width: 2px;
+  background: repeating-linear-gradient(180deg, rgb(255 255 255 / 0.85) 0 12px, transparent 12px 19px);
+}
+.emboss {
+  display: none; position: absolute; top: 44%; left: 3.25rem; translate: 0 -50%;
+  font-family: var(--font-display); font-size: 15vw; line-height: 1; white-space: nowrap;
+  color: rgb(70 0 4 / 0.38); text-shadow: 0 1px 0 rgb(255 255 255 / 0.1); pointer-events: none; user-select: none;
+}
+/* Left out means struck off the page, as you would by hand. */
+.share-name { min-height: 2.75rem; min-width: 3rem; text-align: left; font-weight: 600; }
+@media (min-width: 64rem) { .emboss { display: block; } }
+.share-name[aria-pressed="false"] { font-weight: 400; color: var(--faded); text-decoration: line-through; text-decoration-color: var(--cloth); text-decoration-thickness: 2px; }
+.share-name:hover { text-decoration-line: underline; text-underline-offset: 4px; }
+.share-name[aria-pressed="false"]:hover { text-decoration-line: line-through; }
+.share-name:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .written { animation: write 380ms ease-out backwards; }
+  @keyframes write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0); } }
+}
