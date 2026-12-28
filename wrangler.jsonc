@@ -17,9 +17,7 @@
     { "binding": "DB", "database_name": "hisaab", "database_id": "e59d3df2-03ae-4e80-bd3e-02012bf4fc8c", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "hisaab-backups" }],
-  // Run next to the database, which is in Hong Kong. Each trip from India to it takes over 100 ms.
-  // Static files are still served from the edge. Check with: wrangler d1 execute hisaab --remote --json --command "SELECT 1"
-  "placement": { "region": "aws:ap-east-1" },
+  // No "placement" near the database (Hong Kong): measured from Delhi, it doubled API times and slowed static files.
   // 21:30 UTC is 3:00 AM IST.
   "triggers": { "crons": ["30 21 * * *"] },
   "secrets": { "required": ["ADMIN_KEY"] },
