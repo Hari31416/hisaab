@@ -1,0 +1,3 @@
+# Creates the admin account, and signs the admin back in if they lose their session.
+# At least 32 characters. `pnpm setup` generates one for local use.
+ADMIN_KEY=

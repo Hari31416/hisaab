@@ -1,0 +1,48 @@
+{
+  "name": "hisaab",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/configure-env.mjs && pnpm install --frozen-lockfile && pnpm migrate",
+    "dev": "mkdir -p dist && pnpm run --parallel '/^dev:/'",
+    "dev:web": "vite",
+    "dev:api": "wrangler dev --port 8787",
+    "build": "vite build",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "migrate": "wrangler d1 migrations apply DB --local",
+    "migrate:prod": "wrangler d1 migrations apply DB --remote",
+    "deploy": "pnpm check && pnpm migrate:prod && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource/mukta": "^6.0.0",
+    "@fontsource/rozha-one": "^6.0.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "hono": "^5.0.6",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
