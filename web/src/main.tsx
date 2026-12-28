@@ -29,4 +29,7 @@ function App() {
   return <><Cover title="Page not found" /><Page><Link href="/" className="underline">Back to your groups</Link></Page></>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+// Static pages are served over http too, so move to https before anything is sent.
+if (import.meta.env.PROD && location.protocol === "http:" && location.hostname !== "localhost")
+  location.protocol = "https:";
+else createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
