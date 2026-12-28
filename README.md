@@ -38,7 +38,7 @@ pnpm wrangler secret put ADMIN_KEY                # paste it here
 pnpm run deploy                                   # checks, migrates, then deploys
 ```
 
-For your own domain, uncomment `routes` in `wrangler.jsonc` and set the hostname. The domain must be a zone in the same Cloudflare account. The deploy then creates the DNS record and certificate.
+Set the hostname under `routes` in `wrangler.jsonc` first, or remove `routes` to use only the `workers.dev` address. The domain must be a zone in the same Cloudflare account. The deploy creates the DNS record and certificate.
 
 ## Backups
 
