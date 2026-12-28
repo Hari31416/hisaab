@@ -209,3 +209,7 @@ Open `/setup` and use the `ADMIN_KEY` from `.dev.vars`. The API tests run twice,
 | `migrations/` | Database schema, used by both versions |
 
 Made with Hono, React, Tailwind and SQLite. [AGENTS.md](AGENTS.md) has the rules for changing the code.
+
+## Licence
+
+[MIT](LICENSE)
