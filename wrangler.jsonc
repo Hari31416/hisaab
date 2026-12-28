@@ -12,12 +12,16 @@
   // Set this to your own domain. It must be a zone in the same Cloudflare account.
   // "routes": [{ "pattern": "hisaab.example.com", "custom_domain": true }],
   "d1_databases": [
-    // Replace database_id with the one printed by `wrangler d1 create hisaab`.
-    { "binding": "DB", "database_name": "hisaab", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    // To run your own copy, replace database_id with the one printed by `wrangler d1 create hisaab`.
+    // preview_database_id only names the local development database.
+    { "binding": "DB", "database_name": "hisaab", "database_id": "e59d3df2-03ae-4e80-bd3e-02012bf4fc8c", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "hisaab-backups" }],
   // 21:30 UTC is 3:00 AM IST.
   "triggers": { "crons": ["30 21 * * *"] },
   "secrets": { "required": ["ADMIN_KEY"] },
+  "workers_dev": true,
+  // Preview URLs would use the live database.
+  "preview_urls": false,
   "observability": { "enabled": true }
 }
