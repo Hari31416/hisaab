@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.33.2",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.16"
   },
   "scripts": {
     "setup": "node scripts/configure-env.mjs && pnpm install --frozen-lockfile && pnpm migrate",
@@ -12,10 +12,12 @@
     "dev:web": "vite",
     "dev:api": "wrangler dev --port 8787",
     "build": "vite build",
+    "build:server": "vite build --config vite.server.config.ts",
+    "start": "node --env-file=.env build/server.js",
     "types": "wrangler types",
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm build:server",
     "migrate": "wrangler d1 migrations apply DB --local",
     "migrate:prod": "wrangler d1 migrations apply DB --remote",
     "deploy": "pnpm check && pnpm migrate:prod && wrangler deploy"
@@ -23,6 +25,7 @@
   "dependencies": {
     "@fontsource/mukta": "^6.0.0",
     "@fontsource/rozha-one": "^6.0.0",
+    "@hono/node-server": "^2.2.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "hono": "^5.0.6",

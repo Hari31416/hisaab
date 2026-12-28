@@ -14,6 +14,9 @@ importers:
       '@fontsource/rozha-one':
         specifier: ^6.0.0
         version: 6.0.0
+      '@hono/node-server':
+        specifier: ^2.2.0
+        version: 2.2.0(hono@5.0.6)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -321,6 +324,12 @@ packages:
 
   '@fontsource/rozha-one@6.0.0':
     resolution: {integrity: sha512-dgC4jW88r9J4nRYW3iMNztmBnPMBYIC1W0AJJnpqt89ZKRscB8eIZBg3z0gDtHH5N+0iwJ8enqz0/TUMes8smg==}
+
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2247,6 +2256,10 @@ snapshots:
   '@fontsource/mukta@6.0.0': {}
 
   '@fontsource/rozha-one@6.0.0': {}
+
+  '@hono/node-server@2.2.0(hono@5.0.6)':
+    dependencies:
+      hono: 5.0.6
 
   '@img/colour@1.1.0': {}
 

@@ -1,9 +1,13 @@
 node_modules
 dist
+/build
+/data
 .wrangler
 .dev.vars*
 !.dev.vars.example
 .env*
+!.env.example
 worker-configuration.d.ts
 *.log
 .admin-key.production
+.DS_Store

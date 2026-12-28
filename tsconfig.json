@@ -7,5 +7,5 @@
     "types": ["vite/client", "node", "@cloudflare/vitest-plugin/types"],
     "paths": { "@/*": ["./web/src/*"], "@shared/*": ["./shared/*"] }
   },
-  "include": ["web", "worker", "shared", "test", "*.ts", "worker-configuration.d.ts"]
+  "include": ["web", "worker", "server", "shared", "test", "*.ts", "worker-configuration.d.ts"]
 }

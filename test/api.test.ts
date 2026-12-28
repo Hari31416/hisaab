@@ -186,7 +186,8 @@ describe("groups", () => {
     expect(await post({ paidBy: meera.id })).toBe(400);
     expect(await post({ splitType: "exact" })).toBe(400);
   });
-  it("backs up the data without credentials", async () => {
+  // The VM copies its database file instead, see server.test.ts.
+  it.skipIf(!env.BACKUPS)("backs up the data without credentials", async () => {
     const { group, expense } = await trip();
     await call("POST", `/groups/${group}/expenses`, { cookie: admin.cookie, body: expense });
     const time = Date.UTC(2026, 11, 28);
